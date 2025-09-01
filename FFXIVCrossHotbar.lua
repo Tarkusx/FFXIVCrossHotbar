@@ -1,19 +1,20 @@
 -- FFXIVCrossHotbar/FFXIVCrossHotbar.lua
--- 作者: Aelinore
--- 版本: 3.1.3
--- 描述: 为技能按钮添加冷却时间数字显示。
+-- Author: Aelinore
+-- Version: 3.2.0 - Enhanced with custom borders and side images
+-- Description: FFXIV Cross Hotbar with custom button borders and decorative elements
 
 -- -----------------------------------------------------------------------------
--- 调试信息
+-- Debug Information
 -- -----------------------------------------------------------------------------
---DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar: Lua file loaded (v3.1.3).|r")
+--DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar: Lua file loaded (v3.2.0).|r")
 
 -- -----------------------------------------------------------------------------
--- 按键绑定定义 (全局)
+-- Key Binding Definitions (Global)
 -- -----------------------------------------------------------------------------
 BINDING_HEADER_FFXIVCROSSHOTBAR = "FFXIV Cross Hotbar";
 MainMenuBar:Hide()
--- 页面切换
+
+-- Page switching
 BINDING_NAME_SWITCHPAGE1 = "Switch to Page 1";
 BINDING_NAME_SWITCHPAGE2 = "Switch to Page 2";
 BINDING_NAME_SWITCHPAGE3 = "Switch to Page 3";
@@ -23,7 +24,7 @@ BINDING_NAME_SWITCHPAGE6 = "Switch to Page 6";
 BINDING_NAME_SWITCHPAGE7 = "Switch to Page 7";
 BINDING_NAME_SWITCHPAGE8 = "Switch to Page 8 (LT+RT Bar)";
 
--- 24个独立的技能触发绑定
+-- 24 independent skill trigger bindings
 local actionKeyNames = { "X", "Y", "B", "A", "Left", "Up", "Right", "Down" };
 BINDING_NAME_LT_ACTION1 = "LT - Action 1 ("..actionKeyNames[1]..")";
 BINDING_NAME_LT_ACTION2 = "LT - Action 2 ("..actionKeyNames[2]..")";
@@ -51,21 +52,32 @@ BINDING_NAME_BOTH_ACTION7 = "LT+RT - Action 7 ("..actionKeyNames[7]..")";
 BINDING_NAME_BOTH_ACTION8 = "LT+RT - Action 8 ("..actionKeyNames[8]..")";
 
 -- -----------------------------------------------------------------------------
--- 插件主表
+-- Plugin Main Table
 -- -----------------------------------------------------------------------------
 
 FFXIVCrossHotbar = {};
 local CH = FFXIVCrossHotbar;
 
--- 为背景材质等恢复静态配置
+-- Configuration for background textures and static elements
 CH.config = {
     zoomBgPath = "Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\bg\\bg",
     zoomBgAlpha = 0.2,
     zoomBgWidth = 287,
     zoomBgHeight = 100,
+    
+    -- NEW: Custom border and decoration settings
+    buttonBorderPath = "Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\borders\\button_border",
+    buttonMaskPath = "Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\masks\\button_mask",
+    leftDecorationPath = "Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\decorations\\left_decoration",
+    rightDecorationPath = "Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\decorations\\right_decoration",
+    
+    -- Decoration settings
+    decorationWidth = 128,
+    decorationHeight = 128,
+    decorationAlpha = 0.8,
 };
 
--- 插件状态变量 (不保存)
+-- Plugin state variables (not saved)
 CH.state = {
     modifier = { ctrl = false, alt = false, both = false },
     isBothBarActiveByKeybind = false,
@@ -77,22 +89,22 @@ CH.state = {
 };
 
 -- -----------------------------------------------------------------------------
--- 数据库和配置
+-- Database and Configuration
 -- -----------------------------------------------------------------------------
 
--- CH.db 将会指向全局保存变量 CrossHotbarDB
+-- CH.db will point to the global saved variable CrossHotbarDB
 CH.db = nil;
 
---- 初始化数据库，如果用户是第一次使用，则填入默认值
+--- Initialize database, fill with defaults if user is first time
 function CH:InitializeDatabase()
-    -- 定义所有可配置项的默认值
+    -- Define default values for all configurable options
     local defaults = {
         global = {
             scale = 1.0,
             position = { point = "BOTTOM", xOffset = 0, yOffset = 90 },
             debugMode = false,
             hasBeenInitialized = false, 
-            setHUDKeybinding = true, -- 新增的可选按键绑定变量，默认为 true
+            setHUDKeybinding = true,
         },
         bars = {
             showLT = true,
@@ -107,6 +119,11 @@ function CH:InitializeDatabase()
             spacing = 42,
             crossInnerSpacing = 5,
             groupOffset = 70,
+            -- NEW: Button border and mask settings
+            showBorders = true,
+            showMasks = true,
+            borderAlpha = 1.0,
+            maskAlpha = 0.7,
         },
         labels = {
             show = true,
@@ -118,7 +135,7 @@ function CH:InitializeDatabase()
         },
         pageIndicator = {
             show = true,
-			offsetX = -22,
+            offsetX = -22,
             offsetY = -63,
             rbBgPath = "Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\bg\\RB.tga",
             rbBgWidth = 30,
@@ -129,6 +146,14 @@ function CH:InitializeDatabase()
             width = 1.3,
             height = 60,
             texture = "Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\bg\\Flat.tga",
+        },
+        -- NEW: Decoration settings
+        decorations = {
+            show = true,
+            leftShow = true,
+            rightShow = true,
+            alpha = 0.8,
+            offsetY = 0,
         },
         colors = {
             outOfRange = { r = 1.0, g = 0.2, b = 0.2 },
@@ -160,22 +185,26 @@ function CH:InitializeDatabase()
 end
 
 -- -----------------------------------------------------------------------------
--- 核心功能 - 布局刷新
+-- Core Functionality - Layout Refresh
 -- -----------------------------------------------------------------------------
 
---- 根据数据库中的设置，重新计算并应用所有UI元素的位置、大小和缩放
+--- Recalculate and apply all UI element positions, sizes, and scaling based on database settings
 function CH:RefreshLayout()
     if not CH.LTFrame then return end;
 
     local db = CH.db;
 
-    -- 1. 应用整体缩放和位置
+    -- 1. Apply overall scaling and positioning
     local mainScale = db.global.scale;
     CH.LTFrame:SetScale(mainScale);
     CH.RTFrame:SetScale(mainScale);
     CH.BothFrame:SetScale(mainScale);
     CH.Separator:SetScale(mainScale);
     CH.PageIndicatorFrame:SetScale(mainScale);
+    
+    -- NEW: Apply scaling to decoration frames
+    if CH.LeftDecoration then CH.LeftDecoration:SetScale(mainScale); end
+    if CH.RightDecoration then CH.RightDecoration:SetScale(mainScale); end
 
     CH.LTFrame:ClearAllPoints();
     CH.RTFrame:ClearAllPoints();
@@ -189,10 +218,20 @@ function CH:RefreshLayout()
     CH.Separator:SetPoint("CENTER", UIParent, db.global.position.point, db.global.position.xOffset, db.global.position.yOffset);
     CH.PageIndicatorFrame:SetPoint("CENTER", CH.Separator, "CENTER", db.pageIndicator.offsetX, db.pageIndicator.offsetY);
 
-    -- 2. 应用按钮大小和布局
+    -- NEW: Position decoration frames
+    if CH.LeftDecoration then
+        CH.LeftDecoration:ClearAllPoints();
+        CH.LeftDecoration:SetPoint("RIGHT", CH.LTFrame, "LEFT", -20, db.decorations.offsetY);
+    end
+    if CH.RightDecoration then
+        CH.RightDecoration:ClearAllPoints();
+        CH.RightDecoration:SetPoint("LEFT", CH.RTFrame, "RIGHT", 20, db.decorations.offsetY);
+    end
+
+    -- 2. Apply button sizes and layouts
     CH:ApplyButtonLayouts();
 
-    -- 3. 应用其他组件的设置
+    -- 3. Apply other component settings
     CH.LTFrame.label:SetFont(db.labels.font, db.labels.fontSize, "OUTLINE");
     CH.RTFrame.label:SetFont(db.labels.font, db.labels.fontSize, "OUTLINE");
     CH.BothFrame.label:SetFont(db.labels.font, db.labels.fontSize, "OUTLINE");
@@ -212,7 +251,7 @@ function CH:RefreshLayout()
     CH.Separator:SetWidth(db.separator.width);
     CH.Separator:SetHeight(db.separator.height);
 
-    -- 4. 应用显示/隐藏开关
+    -- 4. Apply show/hide toggles
     if db.bars.showLT then CH.LTFrame:Show() else CH.LTFrame:Hide() end;
     if db.bars.showRT then CH.RTFrame:Show() else CH.RTFrame:Hide() end;
     if db.labels.show then
@@ -222,9 +261,30 @@ function CH:RefreshLayout()
     end
     if db.pageIndicator.show then CH.PageIndicatorFrame:Show() else CH.PageIndicatorFrame:Hide() end;
     if db.separator.show then CH.Separator:Show() else CH.Separator:Hide() end;
+    
+    -- NEW: Apply decoration visibility and alpha
+    if CH.LeftDecoration then
+        if db.decorations.show and db.decorations.leftShow then
+            CH.LeftDecoration:Show();
+            CH.LeftDecoration:SetAlpha(db.decorations.alpha);
+        else
+            CH.LeftDecoration:Hide();
+        end
+    end
+    if CH.RightDecoration then
+        if db.decorations.show and db.decorations.rightShow then
+            CH.RightDecoration:Show();
+            CH.RightDecoration:SetAlpha(db.decorations.alpha);
+        else
+            CH.RightDecoration:Hide();
+        end
+    end
+    
+    -- NEW: Update button borders and masks
+    CH:UpdateButtonBordersAndMasks();
 end
 
---- 应用按钮的大小和位置
+--- Apply button sizes and positions
 function CH:ApplyButtonLayouts()
     local db = CH.db;
     local buttonSize = db.buttons.size;
@@ -247,13 +307,60 @@ function CH:ApplyButtonLayouts()
                 btn:SetHeight(buttonSize);
                 btn:ClearAllPoints();
                 btn:SetPoint("CENTER", frame.content, "CENTER", positions[i][1], positions[i][2]);
+                
+                -- NEW: Update border and mask sizes
+                if btn.customBorder then
+                    btn.customBorder:SetWidth(buttonSize + 4);
+                    btn.customBorder:SetHeight(buttonSize + 4);
+                end
+                if btn.customMask then
+                    btn.customMask:SetWidth(buttonSize);
+                    btn.customMask:SetHeight(buttonSize);
+                end
             end
         end
     end
 end
 
+-- NEW: Update button borders and masks visibility and alpha
+function CH:UpdateButtonBordersAndMasks()
+    local db = CH.db
+    local framesToUpdate = { CH.LTFrame, CH.RTFrame, CH.BothFrame }
+
+    for _, frame in pairs(framesToUpdate) do
+        if frame and frame.content and frame.content.buttons then
+            for i = 1, 8 do
+                local btn = frame.content.buttons[i]
+
+                -- Border visibility
+                if btn.customBorder then
+                    if db.buttons.showBorders then
+                        btn.customBorder:Show()
+                        btn.customBorder:SetAlpha(db.buttons.borderAlpha or 1.0)
+                    else
+                        btn.customBorder:Hide()
+                    end
+                end
+
+                -- Mask visibility
+                if btn.customMask then
+                    if db.buttons.showMasks then
+                        btn.customMask:Show()
+                        btn.customMask:SetAlpha(db.buttons.maskAlpha or 0.7)
+                        if btn.icon then btn.icon:Show() end
+                    else
+                        btn.customMask:Hide()
+                        if btn.icon then btn.icon:SetParent(btn) end -- restore to button if masks off
+                    end
+                end
+            end
+        end
+    end
+end
+
+
 -- -----------------------------------------------------------------------------
--- 核心功能 - 按钮更新
+-- Core Functionality - Button Updates
 -- -----------------------------------------------------------------------------
 
 function CH:UpdateButtonDisplay(button)
@@ -267,9 +374,6 @@ function CH:UpdateButtonDisplay(button)
     if button.Count then
         if count and count > 1 then button.Count:SetText(tostring(count)); button.Count:Show(); else button.Count:Hide(); end
     end
-	--if ActionButton_UpdateCooldown then
-		--local oldThis = this; this = button; ActionButton_UpdateCooldown(); this = oldThis;
-	--end
 end
 
 function CH:UpdateButtonState(button)
@@ -312,8 +416,35 @@ function CH:UpdateAllButtonStates()
 end
 
 -- -----------------------------------------------------------------------------
--- 核心功能 - 界面创建
+-- Core Functionality - UI Creation
 -- -----------------------------------------------------------------------------
+
+function CH:CreateButtonBorderAndMask(button, buttonName)
+    -- Create a frame to hold the mask
+    button.customMaskFrame = CreateFrame("Frame", buttonName.."MaskFrame", button)
+    button.customMaskFrame:SetAllPoints(button)
+
+    -- Mask texture (rounded image with transparent corners)
+    button.customMask = button.customMaskFrame:CreateTexture(buttonName.."MaskTex", "ARTWORK")
+    button.customMask:SetTexture(CH.config.buttonMaskPath)
+    button.customMask:SetAllPoints(button.customMaskFrame)
+    button.customMask:SetAlpha(CH.db.buttons.maskAlpha or 0.7)
+
+    -- Re-parent the icon into the mask frame
+    if button.icon then
+        button.icon:ClearAllPoints()
+        button.icon:SetAllPoints(button.customMaskFrame)
+        button.icon:SetParent(button.customMaskFrame)
+    end
+
+    -- Optional: custom border always on top
+    button.customBorder = button:CreateTexture(buttonName.."CustomBorder", "OVERLAY")
+    button.customBorder:SetTexture(CH.config.buttonBorderPath)
+    button.customBorder:SetAllPoints(button)
+    button.customBorder:SetAlpha(CH.db.buttons.borderAlpha or 1.0)
+end
+
+
 
 function CH:CreateButtonsForBar(parentFrame, namePrefix, actionSlotOffset)
     parentFrame.buttons = {};
@@ -325,20 +456,22 @@ function CH:CreateButtonsForBar(parentFrame, namePrefix, actionSlotOffset)
         if not btn.icon then btn.icon = btn:CreateTexture(nil, "BACKGROUND"); btn.icon:SetAllPoints(btn); end
         if btn.Count then btn.Count:Hide() end
         btn.action = actionSlotOffset + i;
+		    -- HIDE DEFAULT WOW BORDERS
+        local normalTexture = _G[btnName .. "NormalTexture"];
+        if normalTexture then
+            normalTexture:Hide();
+        end
+        btn:SetNormalTexture(nil);
+        btn:SetPushedTexture(nil);
+        btn:SetHighlightTexture(nil);
         
-        --  创建冷却时间文本
-        -- 将冷却文本的父级设置为冷却圈框架(btn.cooldown)
-        -- 这能保证文本永远绘制在冷却圈的黑色遮罩之上。
-        -- 层级可以安全地设置回 OVERLAY，因为它现在是子元素。
+        -- NEW: Create custom border and mask for each button
+        CH:CreateButtonBorderAndMask(btn, btnName);
+        
+        -- Create cooldown time text
         btn.cooldownText = btn.cooldown:CreateFontString(nil, "OVERLAY");
-        
         btn.cooldownText:SetFont(CH.db.labels.font, CH.db.labels.fontSize + 2, "OUTLINE");
-        
-        -- 因为父级变了，SetPoint也需要相应修改。
-        -- SetPoint的父级默认就是其创建时的父级(btn.cooldown)，
-        -- 而btn.cooldown和btn的位置大小完全一样，所以可以简化SetPoint的写法。
         btn.cooldownText:SetPoint("BOTTOMLEFT", 2, 2);
-        
         btn.cooldownText:Hide();
 
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp");
@@ -354,7 +487,7 @@ function CH:CreateButtonsForBar(parentFrame, namePrefix, actionSlotOffset)
             CH:UpdateButtonDisplay(btn); CH:UpdateButtonState(btn);
         end);
         btn.lastUpdateTime = GetTime();
-btn:SetScript("OnUpdate", function()
+        btn:SetScript("OnUpdate", function()
             local now = GetTime();
             local elapsed = now - btn.lastUpdateTime;
             btn.lastUpdateTime = now;
@@ -367,22 +500,18 @@ btn:SetScript("OnUpdate", function()
                 end
             end
             
-            -- 每0.2秒更新一次按钮状态 (距离、法力等)
             btn.lastRangeCheck = (btn.lastRangeCheck or 0) + elapsed;
             if (btn.lastRangeCheck > 0.2) then
                 CH:UpdateButtonState(btn);
                 btn.lastRangeCheck = 0;
             end
 
-            -- [核心修复 - v2] 手动处理冷却逻辑 (包括宏)
+            -- Manual cooldown handling
             local action = btn.action;
             local start, duration, enable = GetActionCooldown(action);
             
-            --  检查此格子是否为宏
             local macroText = GetActionText(action);
-            if (macroText) then -- 如果 GetActionText 返回了非 nil 值，那么它就是一个宏
-                -- 这是一个简化的宏解析，尝试寻找第一个 /cast 或 /use 命令
-                -- 注意: LUA 5.0 不支持 string.match, 用 string.find
+            if (macroText) then
                 local castCommandPos = string.find(macroText, "/cast ");
                 local useCommandPos = string.find(macroText, "/use ");
                 
@@ -390,30 +519,26 @@ btn:SetScript("OnUpdate", function()
                 local commandPos;
 
                 if castCommandPos and (not useCommandPos or castCommandPos < useCommandPos) then
-                    commandPos = castCommandPos + 6; -- length of "/cast "
+                    commandPos = castCommandPos + 6;
                 elseif useCommandPos then
-                    commandPos = useCommandPos + 5; -- length of "/use "
+                    commandPos = useCommandPos + 5;
                 end
 
                 if commandPos then
-                    local endPos = string.find(macroText, "\n", commandPos); -- 找到换行符
+                    local endPos = string.find(macroText, "\n", commandPos);
                     if endPos then
                         spellName = string.sub(macroText, commandPos, endPos - 1);
                     else
                         spellName = string.sub(macroText, commandPos);
                     end
-                    -- 移除可能的参数，例如 [@target]
                     local optionEnd = string.find(spellName, "]");
                     if optionEnd then
                         spellName = string.sub(spellName, optionEnd + 1);
                     end
-                    -- 移除首尾空格
                     spellName = string.gsub(spellName, "^%s*(.-)%s*$", "%1");
                     
-                    -- 如果成功解析出法术名，则用它来获取冷却
                     if spellName and spellName ~= "" then
                         local s_start, s_duration, s_enable = GetSpellCooldown(spellName, BOOKTYPE_SPELL);
-                        -- 只有在宏的冷却时间比动作栏本身长时才覆盖 (处理饰品等情况)
                         if s_duration > duration then
                             start, duration, enable = s_start, s_duration, s_enable;
                         end
@@ -421,13 +546,11 @@ btn:SetScript("OnUpdate", function()
                 end
             end
             
-            -- 更新冷却圈 (这是暴雪模板的标准做法)
             if (btn.cooldown) then
                 CooldownFrame_SetTimer(btn.cooldown, start, duration, enable);
             end
 
-            -- 更新冷却文本
-            if ( enable == 1 and duration > 1.5 ) then	-- 只显示大于1.5秒公CD的技能
+            if ( enable == 1 and duration > 1.5 ) then
                 local remaining = (start + duration) - now;
                 if ( remaining > 0 ) then 
                     btn.cooldownText:SetText(math.floor(remaining + 0.5));
@@ -439,7 +562,7 @@ btn:SetScript("OnUpdate", function()
                 btn.cooldownText:Hide();
             end
         end);
-        -- 添加鼠标悬停时的技能信息提示框 (Tooltip)
+        
         btn:SetScript("OnEnter", function()
             if (this.action) then
                 GameTooltip:SetOwner(this, "ANCHOR_RIGHT");
@@ -453,6 +576,27 @@ btn:SetScript("OnUpdate", function()
 
         parentFrame.buttons[i] = btn;
     end
+end
+
+-- NEW: Create decorative side elements
+function CH:CreateDecorations()
+    -- Left decoration
+    CH.LeftDecoration = CreateFrame("Frame", "CrossHotbar_LeftDecoration", UIParent);
+    CH.LeftDecoration:SetWidth(CH.config.decorationWidth);
+    CH.LeftDecoration:SetHeight(CH.config.decorationHeight);
+    local leftTexture = CH.LeftDecoration:CreateTexture(nil, "BACKGROUND");
+    leftTexture:SetTexture(CH.config.leftDecorationPath);
+    leftTexture:SetAllPoints(CH.LeftDecoration);
+    leftTexture:SetAlpha(CH.config.decorationAlpha);
+    
+    -- Right decoration  
+    CH.RightDecoration = CreateFrame("Frame", "CrossHotbar_RightDecoration", UIParent);
+    CH.RightDecoration:SetWidth(CH.config.decorationWidth);
+    CH.RightDecoration:SetHeight(CH.config.decorationHeight);
+    local rightTexture = CH.RightDecoration:CreateTexture(nil, "BACKGROUND");
+    rightTexture:SetTexture(CH.config.rightDecorationPath);
+    rightTexture:SetAllPoints(CH.RightDecoration);
+    rightTexture:SetAlpha(CH.config.decorationAlpha);
 end
 
 function CH:CreateBothBar()
@@ -503,6 +647,10 @@ function CH:CreateHotbars()
     CH:CreateButtonsForBar(CH.LTFrame.content, "CrossBar_L_Button", 0);
     CH:CreateButtonsForBar(CH.RTFrame.content, "CrossBar_R_Button", 8);
     CH:CreateBothBar();
+    
+    -- NEW: Create decorative elements
+    CH:CreateDecorations();
+    
     -- Separator
     local sep = CreateFrame("Frame", nil, UIParent);
     local tex = sep:CreateTexture(nil, "ARTWORK"); tex:SetTexture(CH.db.separator.texture); tex:SetAllPoints(sep);
@@ -520,7 +668,7 @@ function CH:CreateHotbars()
     rbBg:SetHeight(CH.db.pageIndicator.rbBgHeight);
     rbBg:SetPoint("CENTER", p_suffix, "CENTER");
     pi:SetWidth(p_prefix:GetStringWidth() + CH.PageNumber:GetStringWidth() + p_suffix:GetStringWidth()+10);
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar: Hotbars created!|r");
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar: Hotbars created with custom borders and decorations!|r");
 end
 
 function CH:UpdateActionSlots()
@@ -537,12 +685,10 @@ function CH:SwitchPage(page)
     CH.state.isBothBarActiveByKeybind = false;
     CH.BothFrame:Hide(); CH.LTFrame:Show(); CH.RTFrame:Show(); CH.Separator:Show();
     CH.PageNumber:SetText(page);
-	--PlaySoundFile("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\RB.mp3");
     if CH.state.currentPage == page then return end
     CH.state.currentPage = page;
     CH:UpdateActionSlots(); CH:UpdateAllButtonDisplays(); CH:UpdateAllButtonStates();
-	PlaySoundFile("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\RB.mp3");
-    --DEFAULT_CHAT_FRAME:AddMessage("FFXIVCrossHotbar: Switched to Page " .. page);
+    PlaySoundFile("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\RB.mp3");
     CH.state.pageSwitchOccurred = true;
 end
 
@@ -552,13 +698,10 @@ function CH:SwitchToBothBar()
     CH.LTFrame:Hide(); CH.RTFrame:Hide(); CH.Separator:Hide(); CH.BothFrame:Show();
     CH.state.pageSwitchOccurred = true;
     CH.PageNumber:SetText("8");
-	PlaySoundFile("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\RB.mp3");
-    --DEFAULT_CHAT_FRAME:AddMessage("FFXIVCrossHotbar: Switched to LT+RT Bar");
+    PlaySoundFile("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\RB.mp3");
 end
 
--- 直接触发技能的核心函数，增加严格的修饰键检查
 function CH:TriggerAction(barType, buttonIndex)
-    -- 严格的修饰键检查，防止错误的绑定触发
     local isCtrl, isAlt = IsControlKeyDown(), IsAltKeyDown();
     if barType == "LT" and (not isCtrl or isAlt) then return end
     if barType == "RT" and (not isAlt or isCtrl) then return end
@@ -571,13 +714,10 @@ function CH:TriggerAction(barType, buttonIndex)
     end
 
     if targetFrame and targetFrame:IsShown() then
-        -- 按钮ID映射 (1-8 对应 ←,↑,→,↓, X,Y,B,A)
-        -- 按键1-4对应按钮5-8 (X,Y,B,A), 按键5-8对应按钮1-4 (方向键)
         local buttonIDMap = {[1]=5, [2]=6, [3]=7, [4]=8, [5]=1, [6]=2, [7]=3, [8]=4};
         local buttonID = buttonIDMap[buttonIndex];
         local button = targetFrame.buttons[buttonID];
         if button then
-            -- 增强的调试信息
             if CH.db.global.debugMode then
                 DEFAULT_CHAT_FRAME:AddMessage("|cffFFFF00[Debug]|r Triggering action on button: |cff99ccff" .. button:GetName() .. "|r (Action ID: " .. button.action .. ")");
             end
@@ -588,23 +728,19 @@ function CH:TriggerAction(barType, buttonIndex)
     end
 end
 
--- 创建翻页处理器的工厂函数
 local function createPageSwitchHandler(page)
     return function()
         CH:SwitchPage(page);
     end
 end
 
--- 创建直接触发处理器的工厂函数
 local function createDirectTriggerHandler(barType, buttonIndex)
     return function() CH:TriggerAction(barType, buttonIndex); end
 end
 
--- 一键设置所有按键绑定，包括翻页键
 function CH:SetDefaultKeybindings()
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar:|r Setting up all default keybindings...");
     
-    -- 设置技能触发键
     local triggerBinds = {
         { prefix = "CTRL-", command = "LT_ACTION" },
         { prefix = "ALT-", command = "RT_ACTION" },
@@ -616,70 +752,61 @@ function CH:SetDefaultKeybindings()
         end
     end
 
-    -- 设置页面切换键
     for i = 1, 8 do
         SetBinding("SHIFT-" .. i, "SWITCHPAGE" .. i);
     end
 
-    --  添加副移动键位以修复按住 LT (Ctrl) 时的移动锁定问题
-    --DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar:|r Applying controller movement fix...");
     SetBinding("CTRL-W", "MOVEFORWARD");
     SetBinding("CTRL-S", "MOVEBACKWARD");
     SetBinding("CTRL-A", "STRAFELEFT");
     SetBinding("CTRL-D", "STRAFERIGHT");
-	SetBinding("D", "STRAFERIGHT");
-	SetBinding("A", "STRAFELEFT");
-	SetBinding("4", "JUMP");
-	SetBinding("9", "TARGETNEARESTENEMY");
-	SetBinding("ALT-9", "TARGETNEARESTENEMY");
-	SetBinding("CTRL-9", "TARGETNEARESTENEMY");
-	SetBinding("SHIFT-9", "TOGGLEAUTORUN");
-	--可选界面功能
-	if CH.db.global.setHUDKeybinding == true then
-	DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar:|r Applying HUD Keybinding...");
-	SetBinding("3", "TOGGLEGAMEMENU");
-	SetBinding("2", "TOGGLEWORLDMAP");
-	SetBinding("1", "TARGETNEARESTFRIEND");
-	SetBinding("5", "TOGGLEQUESTLOG");
-	SetBinding("6", "TOGGLECHARACTER0");
-	SetBinding("7", "OPENALLBAGS");
-	SetBinding("8", "TOGGLESPELLBOOK");
-	end
-	
+    SetBinding("D", "STRAFERIGHT");
+    SetBinding("A", "STRAFELEFT");
+    SetBinding("4", "JUMP");
+    SetBinding("9", "TARGETNEARESTENEMY");
+    SetBinding("ALT-9", "TARGETNEARESTENEMY");
+    SetBinding("CTRL-9", "TARGETNEARESTENEMY");
+    SetBinding("SHIFT-9", "TOGGLEAUTORUN");
+    
+    if CH.db.global.setHUDKeybinding == true then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar:|r Applying HUD Keybinding...");
+        SetBinding("3", "TOGGLEGAMEMENU");
+        SetBinding("2", "TOGGLEWORLDMAP");
+        SetBinding("1", "TARGETNEARESTFRIEND");
+        SetBinding("5", "TOGGLEQUESTLOG");
+        SetBinding("6", "TOGGLECHARACTER0");
+        SetBinding("7", "OPENALLBAGS");
+        SetBinding("8", "TOGGLESPELLBOOK");
+    end
+    
     SaveBindings(GetCurrentBindingSet());
     DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar:|r All keybindings set successfully!");
     DEFAULT_CHAT_FRAME:AddMessage("A /reload might be needed for changes to appear in the menu.");
 end
 
 function CH:Initialize()
-    -- 初始化数据库
     CH:InitializeDatabase();
 
-    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar: Initializing...|r");
+    DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99FFXIVCrossHotbar: Initializing with enhanced visuals...|r");
     CH:CreateHotbars();
     
-    -- 首次应用布局
     CH:RefreshLayout();
 
     CH:UpdateActionSlots();
     CH:UpdateAllButtonDisplays();
     CH:UpdateAllButtonStates();
 
-    -- 使用工厂函数创建页面切换的虚拟按钮
-    for i=1, CH.state.maxPages do -- Loop 1 to 7
+    for i=1, CH.state.maxPages do
         CreateFrame("Button", "SwitchPage"..i.."Button", UIParent):SetScript("OnClick", createPageSwitchHandler(i));
     end
-    -- Page 8 is special and calls a different function
     CreateFrame("Button", "SwitchPage8Button", UIParent):SetScript("OnClick", function() CH:SwitchToBothBar() end);
 
-    -- 创建24个技能触发的虚拟按钮
     for i=1, 8 do
         CreateFrame("Button", "FFXIVCrossHotbar_LT_Trigger"..i, UIParent):SetScript("OnClick", createDirectTriggerHandler("LT", i));
         CreateFrame("Button", "FFXIVCrossHotbar_RT_Trigger"..i, UIParent):SetScript("OnClick", createDirectTriggerHandler("RT", i));
         CreateFrame("Button", "FFXIVCrossHotbar_BOTH_Trigger"..i, UIParent):SetScript("OnClick", createDirectTriggerHandler("BOTH", i));
     end
 
-    -- 注册斜杠命令
     SLASH_FFXIVCROSSHOTBAR1 = "/ffxhb";
     SlashCmdList["FFXIVCROSSHOTBAR"] = function(msg)
         local args = {};
@@ -744,17 +871,17 @@ function CH:OnUpdate(elapsed)
                 if not CH.state.isBothBarActiveByKeybind then CH.BothFrame:Hide(); CH.LTFrame:Show(); CH.RTFrame:Show(); CH.Separator:Show(); end
                 CH.BothFrame.content:SetScale(1); CH.BothFrame.bg:Hide();
             end
-            if isCtrl then -- 只按下了Ctrl
+            if isCtrl then
                 CH.LTFrame.content:SetScale(zoomScale);
                 CH.LTFrame.bg:Show();
                 CH.RTFrame.content:SetScale(shrinkScale);
                 CH.RTFrame.bg:Hide();
-            elseif isAlt then -- 只按下了Alt
+            elseif isAlt then
                 CH.RTFrame.content:SetScale(zoomScale);
                 CH.RTFrame.bg:Show();
                 CH.LTFrame.content:SetScale(shrinkScale);
                 CH.LTFrame.bg:Hide();
-            else -- 没有按下任何修饰键
+            else
                 CH.LTFrame.content:SetScale(1);
                 CH.LTFrame.bg:Hide();
                 CH.RTFrame.content:SetScale(1);
@@ -771,7 +898,7 @@ function CH:OnUpdate(elapsed)
 end
 
 -- -----------------------------------------------------------------------------
--- 事件处理
+-- Event Handling
 -- -----------------------------------------------------------------------------
 local ADDON_NAME = "FFXIVCrossHotbar"
 local eventFrame = CreateFrame("Frame", "CrossHotbarEventFrame", UIParent);
@@ -781,17 +908,15 @@ eventFrame:RegisterEvent("ACTIONBAR_SLOT_CHANGED");
 eventFrame:RegisterEvent("SPELL_UPDATE_COOLDOWN");
 eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED");
 eventFrame:RegisterEvent("UNIT_MANA");
--- [已修复] 修正此处的拼写错误
 eventFrame:RegisterEvent("SPELL_UPDATE_USABLE");
 eventFrame:RegisterEvent("UNIT_AURA");
 eventFrame:RegisterEvent("CURSOR_CHANGED");
 eventFrame:SetScript("OnEvent", function()
     if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
         CH:Initialize();
-		this:SetScript("OnUpdate", function(_, elapsed) CH:OnUpdate(elapsed); end)
+        this:SetScript("OnUpdate", function(_, elapsed) CH:OnUpdate(elapsed); end)
         this:UnregisterEvent("ADDON_LOADED");
     elseif event == "PLAYER_ENTERING_WORLD" then
-        --  检查是否需要弹出配置界面
         if CH.db and CH.db.global and not CH.db.global.hasBeenInitialized then
             if FFXIVConfigPanelFrame then
                 FFXIVConfigPanelFrame:Show();

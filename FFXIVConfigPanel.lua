@@ -1,15 +1,14 @@
 -- FFXIVCrossHotbar/FFXIVConfigPanel.lua
--- 作者: Aelinore
--- 版本: 3.1.3
--- 描述: FFXIVCrossHotbar 的配置面板UI 
+-- Author: Aelinore
+-- Version: 3.2.0 - Enhanced with custom borders and decoration controls
+-- Description: Enhanced configuration panel for FFXIVCrossHotbar
 
 local FFXIV_CP = {}; -- CP for Config Panel
 
 -- -----------------------------------------------------------------------------
--- 辅助函数
+-- Helper Functions
 -- -----------------------------------------------------------------------------
 
--- 更新滑块旁边的数值显示
 local function UpdateSliderVisuals(slider)
     if not slider or not slider.valueText then return end;
     local value = slider:GetValue();
@@ -23,7 +22,6 @@ local function UpdateSliderVisuals(slider)
     slider.valueText:SetText(tostring(outValue));
 end
 
--- 递归地根据 key path 设置数据库中的值
 local function SetDBValue(keyPath, value)
     if not CrossHotbarDB then return end;
     local keys = {};
@@ -43,7 +41,6 @@ local function SetDBValue(keyPath, value)
     end
 end
 
--- 递归地根据 key path 获取数据库中的值
 local function GetDBValue(keyPath)
     if not CrossHotbarDB then return nil end;
     local keys = {};
@@ -60,13 +57,12 @@ local function GetDBValue(keyPath)
     return value;
 end
 
-
 -- -----------------------------------------------------------------------------
--- 控件创建函数 (已本地化)
+-- Control Creation Functions (Localized)
 -- -----------------------------------------------------------------------------
 
 local function CreateSlider(parent, option)
-    local L = FFXIV_CP_LOCALS; -- 获取本地化表
+    local L = FFXIV_CP_LOCALS;
     local s = CreateFrame("Slider", "FFXIVCP_Slider_"..option.key, parent, "OptionsSliderTemplate");
     s:SetMinMaxValues(option.min, option.max);
     s:SetValueStep(option.step);
@@ -74,7 +70,7 @@ local function CreateSlider(parent, option)
     s:SetHeight(16);
 
     local lbl = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal");
-    lbl:SetText(L[option.text] or "MISSING_LOCALE: "..option.text); -- 从表中查找文本
+    lbl:SetText(L[option.text] or "MISSING_LOCALE: "..option.text);
     lbl:SetJustifyH("LEFT");
 
     local valFS = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall");
@@ -92,63 +88,67 @@ local function CreateSlider(parent, option)
 end
 
 local function CreateCheck(parent, option)
-    local L = FFXIV_CP_LOCALS; -- 获取本地化表
+    local L = FFXIV_CP_LOCALS;
     local cb = CreateFrame("CheckButton", "FFXIVCP_Check_"..option.key, parent, "UICheckButtonTemplate");
     cb:SetWidth(26);
     cb:SetHeight(26);
     local lbl = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal");
-    lbl:SetText(L[option.text] or "MISSING_LOCALE: "..option.text); -- 从表中查找文本
+    lbl:SetText(L[option.text] or "MISSING_LOCALE: "..option.text);
     lbl:SetJustifyH("LEFT");
 
-    cb:SetScript("OnClick", function()
-        --  GetChecked() 返回 1 或 nil，需要转换为 true/false
-        SetDBValue(option.key, (this:GetChecked() == 1));
-        if FFXIVCrossHotbar and FFXIVCrossHotbar.RefreshLayout then
-            FFXIVCrossHotbar:RefreshLayout();
+  cb:SetScript("OnClick", function()
+    local checked = (this:GetChecked() == 1)
+    SetDBValue(option.key, checked)
+
+    if FFXIVCrossHotbar then
+        if option.key == "buttons.showMasks" then
+            -- Force mask system refresh
+            FFXIVCrossHotbar:UpdateButtonBordersAndMasks()
+        elseif FFXIVCrossHotbar.RefreshLayout then
+            FFXIVCrossHotbar:RefreshLayout()
         end
-    end);
+    end
+end);
+
     return cb, lbl;
 end
 
 -- -----------------------------------------------------------------------------
--- 面板UI创建
+-- Panel UI Creation
 -- -----------------------------------------------------------------------------
 
 function FFXIV_CP:CreatePanel()
     if FFXIVConfigPanelFrame then return end;
     
-    --  增强的本地化回退逻辑
-    -- 检查全局本地化表是否存在且不为空
     if not FFXIV_CP_LOCALS or next(FFXIV_CP_LOCALS) == nil then
         DEFAULT_CHAT_FRAME:AddMessage("|cffFFFF00FFXIVCrossHotbar Warning: Localization file not found or is empty. Defaulting to English.|r");
-        -- 如果不存在或为空，则创建并设置一个完整的备用(英文)本地化表
         FFXIV_CP_LOCALS = {
             ["SETTINGS_TITLE"] = "FFXIV Cross Hotbar Settings",
-            ["TAB_MAIN"] = "Main", ["TAB_HUD"] = "HUD", ["TAB_LABEL"] = "Label", ["TAB_KEYBINDING"] = "Keybind",
+            ["TAB_MAIN"] = "Main", ["TAB_HUD"] = "HUD", ["TAB_LABEL"] = "Label", ["TAB_VISUAL"] = "Visual", ["TAB_KEYBINDING"] = "Keybind",
             ["INITIALIZE_KEYS"] = "Initialize Keys", ["INIT_KEYS_DESC"] = "For first-time users, please click here to set up key bindings.\nThen use the software to map the corresponding buttons on your controller.\nShift+1-8 corresponds to switching between pages 1 to 8.",
             ["OPTION_SET_HUD_KEYBINDING"] = "Set HUD Keybinding",
-			["KEYBINDING_DESC_1"] = "A\nLB\nLT\nRT\nLT + RT\nRB\nRB + (X,Y,B,A,D-Pad)\nRB + LB",
-			["KEYBINDING_DESC_1R"] = "Jump\nTarget Nearest Enemy\nActivate Left Hotbar\nActivate Right Hotbar\nActivate Special Hotbar\nPage Modifier\nSwitch to Pages 1-8\nToggle Auto-Run",
-			
-			["KEYBINDING_DESC_2"] = "[HUD]\n\nX\nY\nB\nD-Pad Left\nD-Pad Up\nD-Pad Right\nD-Pad Down",
-			["KEYBINDING_DESC_2R"] = "\n\nTarget Nearest Friend\nToggle World Map\nToggle Game Menu\nToggle Quest Log\nToggle Character Pane\nOpen All Bags\nToggle Spellbook",
-
-
+            ["KEYBINDING_DESC_1"] = "A\nLB\nLT\nRT\nLT + RT\nRB\nRB + (X,Y,B,A,D-Pad)\nRB + LB",
+            ["KEYBINDING_DESC_1R"] = "Jump\nTarget Nearest Enemy\nActivate Left Hotbar\nActivate Right Hotbar\nActivate Special Hotbar\nPage Modifier\nSwitch to Pages 1-8\nToggle Auto-Run",
+            ["KEYBINDING_DESC_2"] = "[HUD]\n\nX\nY\nB\nD-Pad Left\nD-Pad Up\nD-Pad Right\nD-Pad Down",
+            ["KEYBINDING_DESC_2R"] = "\n\nTarget Nearest Friend\nToggle World Map\nToggle Game Menu\nToggle Quest Log\nToggle Character Pane\nOpen All Bags\nToggle Spellbook",
             ["CLOSE"] = "Close", ["RESET"] = "Reset",
             ["HEADER_GLOBAL"] = "Global Settings", ["HEADER_BUTTON"] = "Button Settings", ["HEADER_BAR"] = "Bar Settings",
             ["HEADER_LABEL"] = "Label Settings", ["HEADER_INDICATOR"] = "Page Indicator", ["HEADER_SEPARATOR"] = "Separator",
+            ["HEADER_BUTTON_VISUAL"] = "Button Visual", ["HEADER_DECORATIONS"] = "Decorations",
             ["OPTION_GLOBAL_SCALE"] = "Global Scale", ["OPTION_VERTICAL_POS"] = "Vertical Position", ["OPTION_HORIZONTAL_POS"] = "Horizontal Position",
             ["OPTION_BUTTON_SIZE"] = "Button Size", ["OPTION_BUTTON_SPACING"] = "Button Spacing", ["OPTION_INNER_SPACING"] = "Inner Spacing", ["OPTION_GROUP_OFFSET"] = "Group Offset",
             ["OPTION_BAR_SPACING"] = "Bar Spacing", ["OPTION_ACTIVE_SCALE"] = "Active Scale", ["OPTION_INACTIVE_SCALE"] = "Inactive Scale",
             ["OPTION_SHOW_LABELS"] = "Show Labels", ["OPTION_LABEL_Y_OFFSET"] = "Label Y-Offset", ["OPTION_LABEL_FONT_SIZE"] = "Label Font Size",
             ["OPTION_SHOW_INDICATOR"] = "Show Indicator", ["OPTION_INDICATOR_X"] = "Indicator X-Offset", ["OPTION_INDICATOR_Y"] = "Indicator Y-Offset",
-            ["OPTION_SHOW_SEPARATOR"] = "Show Separator", ["OPTION_SEPARATOR_WIDTH"] = "Separator Width", ["OPTION_SEPARATOR_HEIGHT"] = "Separator Height", ["INDICATOR_PREFIX"] = "SET"
+            ["OPTION_SHOW_SEPARATOR"] = "Show Separator", ["OPTION_SEPARATOR_WIDTH"] = "Separator Width", ["OPTION_SEPARATOR_HEIGHT"] = "Separator Height", 
+            ["OPTION_SHOW_BORDERS"] = "Show Button Borders", ["OPTION_SHOW_MASKS"] = "Show Button Masks", ["OPTION_BORDER_ALPHA"] = "Border Alpha", ["OPTION_MASK_ALPHA"] = "Mask Alpha",
+            ["OPTION_SHOW_DECORATIONS"] = "Show Decorations", ["OPTION_SHOW_LEFT_DECORATION"] = "Show Left Decoration", ["OPTION_SHOW_RIGHT_DECORATION"] = "Show Right Decoration", ["OPTION_DECORATION_ALPHA"] = "Decoration Alpha", ["OPTION_DECORATION_Y_OFFSET"] = "Decoration Y-Offset",
+            ["INDICATOR_PREFIX"] = "SET"
         };
     end
     
     local L = FFXIV_CP_LOCALS;
 
-    -- [已本地化] 将配置项的 title 和 text 替换为本地化键 (Key)
     local ConfigOptions = {
         hud = {
             global = {
@@ -190,12 +190,30 @@ function FFXIV_CP:CreatePanel()
                 { key = "separator.width", text = "OPTION_SEPARATOR_WIDTH", min = 1, max = 10, step = 0.1, type = "slider" },
                 { key = "separator.height", text = "OPTION_SEPARATOR_HEIGHT", min = 20, max = 120, step = 1, type = "slider" },
             }
+        },
+        -- NEW: Visual settings tab
+        visual = {
+            buttonVisual = {
+                { title = "HEADER_BUTTON_VISUAL", type = "header" },
+                { key = "buttons.showBorders", text = "OPTION_SHOW_BORDERS", type = "check" },
+                { key = "buttons.showMasks", text = "OPTION_SHOW_MASKS", type = "check" },
+                { key = "buttons.borderAlpha", text = "OPTION_BORDER_ALPHA", min = 0.0, max = 1.0, step = 0.01, type = "slider" },
+                { key = "buttons.maskAlpha", text = "OPTION_MASK_ALPHA", min = 0.0, max = 1.0, step = 0.01, type = "slider" },
+            },
+            decorations = {
+                { title = "HEADER_DECORATIONS", type = "header" },
+                { key = "decorations.show", text = "OPTION_SHOW_DECORATIONS", type = "check" },
+                { key = "decorations.leftShow", text = "OPTION_SHOW_LEFT_DECORATION", type = "check" },
+                { key = "decorations.rightShow", text = "OPTION_SHOW_RIGHT_DECORATION", type = "check" },
+                { key = "decorations.alpha", text = "OPTION_DECORATION_ALPHA", min = 0.0, max = 1.0, step = 0.01, type = "slider" },
+                { key = "decorations.offsetY", text = "OPTION_DECORATION_Y_OFFSET", min = -100, max = 100, step = 1, type = "slider" },
+            }
         }
     };
 
-    -- 1. 主框架
+    -- 1. Main framework
     local f = CreateFrame("Frame", "FFXIVConfigPanelFrame", UIParent);
-    f:SetWidth(600); f:SetHeight(520);
+    f:SetWidth(800); f:SetHeight(520);
     f:SetPoint("CENTER", 0, 0);
     f:SetBackdrop({
         bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", 
@@ -218,7 +236,7 @@ function FFXIV_CP:CreatePanel()
     local closeBtn = CreateFrame("Button", "FFXIVCP_CloseButton", f, "UIPanelCloseButton");
     closeBtn:SetPoint("TOPRIGHT", -8, -8);
 
-    -- 2. 标签页框架
+    -- 2. Tab framework
     local mainPanel = CreateFrame("Frame", "FFXIVCP_MainPanel", f);
     mainPanel:SetPoint("TOPLEFT", 12, -60); mainPanel:SetPoint("BOTTOMRIGHT", -12, 12);
     
@@ -230,12 +248,16 @@ function FFXIV_CP:CreatePanel()
     labelPanel:SetPoint("TOPLEFT", 12, -60); labelPanel:SetPoint("BOTTOMRIGHT", -12, 12);
     labelPanel:Hide();
     
+    local visualPanel = CreateFrame("Frame", "FFXIVCP_VisualPanel", f);
+    visualPanel:SetPoint("TOPLEFT", 12, -60); visualPanel:SetPoint("BOTTOMRIGHT", -12, 12);
+    visualPanel:Hide();
+    
     local keybindingPanel = CreateFrame("Frame", "FFXIVCP_KeybindingPanel", f);
     keybindingPanel:SetPoint("TOPLEFT", 12, -60); keybindingPanel:SetPoint("BOTTOMRIGHT", -12, 12);
     keybindingPanel:Hide();
 
-    -- 3. 标签页按钮
-    PanelTemplates_SetNumTabs(f, 4);
+    -- 3. Tab buttons
+    PanelTemplates_SetNumTabs(f, 5);
     local tabMain = CreateFrame("CheckButton", "FFXIVCP_Tab_Main", f, "CharacterFrameTabButtonTemplate");
     tabMain:SetText(L["TAB_MAIN"]);
     tabMain:SetPoint("TOPLEFT", f, "TOPLEFT", 15, 0);
@@ -249,6 +271,10 @@ function FFXIV_CP:CreatePanel()
     tabLabel:SetText(L["TAB_LABEL"]);
     tabLabel:SetPoint("LEFT", tabHUD, "RIGHT", -15, 0);
     
+    local tabVisual = CreateFrame("CheckButton", "FFXIVCP_Tab_Visual", f, "CharacterFrameTabButtonTemplate");
+    tabVisual:SetText(L["TAB_VISUAL"]);
+    tabVisual:SetPoint("LEFT", tabLabel, "RIGHT", -15, 0);
+    
     local tabKeybinding = CreateFrame("CheckButton", "FFXIVCP_Tab_Keybinding", f, "CharacterFrameTabButtonTemplate");
     tabKeybinding:SetText(L["TAB_KEYBINDING"]);
     tabKeybinding:SetPoint("TOPRIGHT", f, "TOPRIGHT", -35, 0);
@@ -257,37 +283,37 @@ function FFXIV_CP:CreatePanel()
         tabMain:SetChecked(selectedTab == tabMain);
         tabHUD:SetChecked(selectedTab == tabHUD);
         tabLabel:SetChecked(selectedTab == tabLabel);
+        tabVisual:SetChecked(selectedTab == tabVisual);
         tabKeybinding:SetChecked(selectedTab == tabKeybinding);
         
         if selectedTab == tabMain then mainPanel:Show() else mainPanel:Hide() end;
         if selectedTab == tabHUD then hudPanel:Show() else hudPanel:Hide() end;
         if selectedTab == tabLabel then labelPanel:Show() else labelPanel:Hide() end;
+        if selectedTab == tabVisual then visualPanel:Show() else visualPanel:Hide() end;
         if selectedTab == tabKeybinding then keybindingPanel:Show() else keybindingPanel:Hide() end;
     end
     
     tabMain:SetScript("OnClick", function() selectTab(tabMain) end);
     tabHUD:SetScript("OnClick", function() selectTab(tabHUD) end);
     tabLabel:SetScript("OnClick", function() selectTab(tabLabel) end);
+    tabVisual:SetScript("OnClick", function() selectTab(tabVisual) end);
     tabKeybinding:SetScript("OnClick", function() selectTab(tabKeybinding) end);
 
-    -- 4. 填充 "Main" 标签页
+    -- 4. Fill "Main" tab
     do
-        -- 图片布局配置
         local imageLayout = {
             avatarWidth = 68,
             avatarHeight = 68,
-            avatarSpacing = 20, -- 图片与下方按钮的间距
-
+            avatarSpacing = 20,
             gamepadWidth = 480,
             gamepadHeight = 240,
-            gamepadSpacing = -20 -- 图片与上方文字的间距
+            gamepadSpacing = -20
         }
 
-        -- 将初始化按钮作为中心锚点
         local initButton = CreateFrame("Button", "FFXIVCP_InitButton", mainPanel, "UIPanelButtonTemplate");
         initButton:SetWidth(150); initButton:SetHeight(25);
         initButton:SetText(L["INITIALIZE_KEYS"]);
-        initButton:SetPoint("CENTER", 0, 95); -- 稍微下移为勾选框腾出空间
+        initButton:SetPoint("CENTER", 0, 95);
         initButton:SetScript("OnClick", function()
             if FFXIVCrossHotbar and FFXIVCrossHotbar.SetDefaultKeybindings then
                 FFXIVCrossHotbar:SetDefaultKeybindings();
@@ -295,28 +321,23 @@ function FFXIV_CP:CreatePanel()
             MainMenuBar:Hide();
         end);
 
-        -- 创建HUD按键绑定的勾选框
         local hudCheck, hudCheckLabel = CreateCheck(mainPanel, {
             key = "global.setHUDKeybinding", 
             text = "OPTION_SET_HUD_KEYBINDING" 
         });
-        -- 将勾选框水平居中，并放置在初始化按钮上方
         hudCheck:SetPoint("BOTTOM", initButton, "TOP", -75, 0);
         hudCheckLabel:SetPoint("LEFT", hudCheck, "RIGHT", 5, 0);
         
-        -- 角色头像图片 (位于新勾选按钮上方)
         local avatar = mainPanel:CreateTexture("FFXIVCP_AvatarImage", "ARTWORK");
         avatar:SetTexture("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\ffxiv.tga");
         avatar:SetWidth(imageLayout.avatarWidth);
         avatar:SetHeight(imageLayout.avatarHeight);
         avatar:SetPoint("BOTTOM", hudCheck, "TOP", 75, imageLayout.avatarSpacing);
 
-        -- 初始化按钮下方的描述文字
         local initLabel = mainPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall");
         initLabel:SetPoint("TOP", initButton, "BOTTOM", 0, -10);
         initLabel:SetText(L["INIT_KEYS_DESC"]);
 
-        -- 手柄映射图片 (位于文字下方)
         local gamepad = mainPanel:CreateTexture("FFXIVCP_GamepadImage", "ARTWORK");
         gamepad:SetTexture("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\gamepad.tga");
         gamepad:SetWidth(imageLayout.gamepadWidth);
@@ -324,41 +345,37 @@ function FFXIV_CP:CreatePanel()
         gamepad:SetPoint("TOP", initLabel, "BOTTOM", 0, imageLayout.gamepadSpacing);
     end
 
-    -- 4.5. 填充 "Keybinding" 标签页
+    -- 4.5. Fill "Keybinding" tab
     do
-        -- 左侧文字标签
         local keybindLabel1 = keybindingPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal");
-        keybindLabel1:SetPoint("TOPLEFT", 50, -40);
+        keybindLabel1:SetPoint("TOPLEFT", 0, -40);
         keybindLabel1:SetJustifyH("LEFT");
         keybindLabel1:SetJustifyV("TOP");
         keybindLabel1:SetText(L["KEYBINDING_DESC_1"]);
-		keybindLabel1:SetTextColor(1, 1, 1);
-		
-		local keybindLabel1R = keybindingPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal");
+        keybindLabel1:SetTextColor(1, 1, 1);
+        
+        local keybindLabel1R = keybindingPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal");
         keybindLabel1R:SetPoint("TOPLEFT", keybindLabel1,"TOPRIGHT", 10, 0);
         keybindLabel1R:SetJustifyH("LEFT");
         keybindLabel1R:SetJustifyV("TOP");
         keybindLabel1R:SetText(L["KEYBINDING_DESC_1R"]);
-		keybindLabel1R:SetTextColor(1, 1, 1);
+        keybindLabel1R:SetTextColor(1, 1, 1);
 
-        -- 右侧文字标签
         local keybindLabel2 = keybindingPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal");
         keybindLabel2:SetPoint("TOPLEFT", keybindLabel1R, "TOPRIGHT", 60, 0);
-        --keybindLabel2:SetWidth(250);
         keybindLabel2:SetJustifyH("LEFT");
         keybindLabel2:SetJustifyV("TOP");
         keybindLabel2:SetText(L["KEYBINDING_DESC_2"]);
         keybindLabel2:SetTextColor(1, 1, 1);
-		
-		local keybindLabel2R = keybindingPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal");
+        
+        local keybindLabel2R = keybindingPanel:CreateFontString(nil, "ARTWORK", "GameFontNormal");
         keybindLabel2R:SetPoint("TOPLEFT", keybindLabel2, "TOPRIGHT", 10, 0);
         keybindLabel2R:SetWidth(250);
         keybindLabel2R:SetJustifyH("LEFT");
         keybindLabel2R:SetJustifyV("TOP");
         keybindLabel2R:SetText(L["KEYBINDING_DESC_2R"]);
-        keybindLabel2R:SetTextColor(1, 1, 1);		
-		
-        -- 手柄图片
+        keybindLabel2R:SetTextColor(1, 1, 1);
+        
         local gamepad = keybindingPanel:CreateTexture("FFXIVCP_KeybindGamepadImage", "ARTWORK");
         gamepad:SetTexture("Interface\\AddOns\\FFXIVCrossHotbar\\src\\assets\\main\\gamepad.tga");
         gamepad:SetWidth(480);
@@ -366,7 +383,7 @@ function FFXIV_CP:CreatePanel()
         gamepad:SetPoint("BOTTOM", keybindingPanel, "BOTTOM", 0, 6);
     end
 
-    -- 5. 填充 "HUD" 和 "Label" 标签页
+    -- 5. Fill "HUD", "Label", and "Visual" tabs
     do
         local LayoutConstants = {
             COLUMN_1_X = 50,
@@ -389,7 +406,7 @@ function FFXIV_CP:CreatePanel()
                     currentY = currentY - LayoutConstants.HEADER_Y_SPACING;
                 elseif option.type == "slider" then
                     local slider, label = CreateSlider(panel, option);
-                    label:SetPoint("TOPLEFT", startX, currentY+10);	--滑条位置
+                    label:SetPoint("TOPLEFT", startX, currentY+10);
                     slider:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, LayoutConstants.SLIDER_LABEL_Y_OFFSET);
                     currentY = currentY - LayoutConstants.ITEM_Y_SPACING;
                 elseif option.type == "check" then
@@ -401,17 +418,20 @@ function FFXIV_CP:CreatePanel()
             end
         end
 
-        -- 填充HUD页面
+        -- Fill HUD page
         populateSection(hudPanel, ConfigOptions.hud.global, LayoutConstants.COLUMN_1_X, LayoutConstants.ROW_1_Y);
         populateSection(hudPanel, ConfigOptions.hud.button, LayoutConstants.COLUMN_2_X, LayoutConstants.ROW_1_Y);
         populateSection(hudPanel, ConfigOptions.hud.bar,    LayoutConstants.COLUMN_1_X, LayoutConstants.ROW_2_Y);
         
-        -- 填充Label页面
+        -- Fill Label page
         populateSection(labelPanel, ConfigOptions.label.label,     LayoutConstants.COLUMN_1_X, LayoutConstants.ROW_1_Y);
         populateSection(labelPanel, ConfigOptions.label.indicator, LayoutConstants.COLUMN_2_X, LayoutConstants.ROW_1_Y);
         populateSection(labelPanel, ConfigOptions.label.separator, LayoutConstants.COLUMN_1_X, LayoutConstants.ROW_2_Y);
         
-        -- 为每个页面添加重置和关闭按钮
+        -- Fill Visual page
+        populateSection(visualPanel, ConfigOptions.visual.buttonVisual, LayoutConstants.COLUMN_1_X, LayoutConstants.ROW_1_Y);
+        populateSection(visualPanel, ConfigOptions.visual.decorations, LayoutConstants.COLUMN_2_X, LayoutConstants.ROW_1_Y);
+        
         local function addControlButtons(panel)
             local closeButton = CreateFrame("Button", panel:GetName().."CloseButton", panel, "UIPanelButtonTemplate");
             closeButton:SetWidth(100); closeButton:SetHeight(22);
@@ -428,16 +448,18 @@ function FFXIV_CP:CreatePanel()
         addControlButtons(mainPanel);
         addControlButtons(hudPanel);
         addControlButtons(labelPanel);
+        addControlButtons(visualPanel);
         addControlButtons(keybindingPanel);
     end
 
-    -- 6. OnShow 逻辑
+    -- 6. OnShow logic
     f:SetScript("OnShow", function()
         if not CrossHotbarDB or not this.ConfigOptions then return end;
         
         local allOptions = {};
         for _, region in pairs(this.ConfigOptions.hud) do for _, opt in pairs(region) do table.insert(allOptions, opt) end end
         for _, region in pairs(this.ConfigOptions.label) do for _, opt in pairs(region) do table.insert(allOptions, opt) end end
+        for _, region in pairs(this.ConfigOptions.visual) do for _, opt in pairs(region) do table.insert(allOptions, opt) end end
 
         for _, option in pairs(allOptions) do
             if option.key then
@@ -454,7 +476,6 @@ function FFXIV_CP:CreatePanel()
             end
         end
 
-        -- 手动更新主面板上勾选框的状态
         local setHUDValue = GetDBValue("global.setHUDKeybinding");
         local setHUDCheck = _G["FFXIVCP_Check_global.setHUDKeybinding"];
         if setHUDCheck and setHUDValue ~= nil then
@@ -464,7 +485,7 @@ function FFXIV_CP:CreatePanel()
 end
 
 -- -----------------------------------------------------------------------------
--- 事件和命令注册
+-- Event and Command Registration
 -- -----------------------------------------------------------------------------
 
 local eventFrame = CreateFrame("Frame");
@@ -492,4 +513,3 @@ eventFrame:SetScript("OnEvent", function()
         this:UnregisterEvent("ADDON_LOADED");
     end
 end);
-
